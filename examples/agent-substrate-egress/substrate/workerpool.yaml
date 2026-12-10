@@ -1,0 +1,48 @@
+# Copyright Envoy AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+# The full text of the Apache license is available in the LICENSE file at
+# the root of the repo.
+
+# Where Substrate runs the actors: one worker pool, for actors from any atespace.
+# The workerImage is a ko:// reference, resolved by setup.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-workers
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: agent-workers
+  namespace: agent-workers
+  labels:
+    workload: agents
+spec:
+  replicas: 3
+  workerImage: ko://go.ate.dev/substrate/cmd/ateworker-gvisor
+  sandboxClasses:
+    - name: gvisor
+---
+# Substrate gives each worker pool a NetworkPolicy that lets workers reach only
+# its built-in egress gateway (atenet-egress) and DNS. This one also lets them
+# reach Agent Router's egress gateway.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workers-to-agent-router-egress
+  namespace: agent-workers
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: ate.dev/worker-pool, operator: Exists }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ate-system
+          podSelector:
+            matchLabels:
+              app: agent-router-egress
+      ports:
+        - { protocol: TCP, port: 8443 }

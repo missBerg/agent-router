@@ -1,0 +1,64 @@
+# Copyright Envoy AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+# The full text of the Apache license is available in the LICENSE file at
+# the root of the repo.
+
+# Which MCP tools each agent may see and call. Agent Router aggregates the tools
+# of the backends a route allows, filtered by toolSelector, and names them
+# <backend>__<tool>. An agent with no matching route gets 404.
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: MCPRoute
+metadata:
+  name: tools-agents
+  namespace: agent-router
+spec:
+  parentRefs:
+    - name: agent-router-egress
+      namespace: ate-system
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  path: /mcp
+  # Every actor in atespace "agents": tool "echo".
+  headers:
+    - { type: Exact, name: x-actor-atespace, value: agents }
+  backendRefs:
+    - name: mock-mcp
+      kind: Backend
+      group: gateway.envoyproxy.io
+      toolSelector:
+        include: [echo]
+---
+# Actor agents/actor-a: tools "echo" and "sum". It has more header matches than
+# tools-agents, so it wins for actor-a.
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: MCPRoute
+metadata:
+  name: tools-actor-a
+  namespace: agent-router
+spec:
+  parentRefs:
+    - name: agent-router-egress
+      namespace: ate-system
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  path: /mcp
+  headers:
+    - { type: Exact, name: x-actor-atespace, value: agents }
+    - { type: Exact, name: x-actor-id, value: agents/actor-a }
+  backendRefs:
+    - name: mock-mcp
+      kind: Backend
+      group: gateway.envoyproxy.io
+      toolSelector:
+        include: [echo, sum]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: mock-mcp
+  namespace: agent-router
+spec:
+  endpoints:
+    - fqdn:
+        hostname: mock-mcp.mock-providers.svc.cluster.local
+        port: 1063

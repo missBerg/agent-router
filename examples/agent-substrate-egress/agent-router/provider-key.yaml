@@ -1,0 +1,30 @@
+# Copyright Envoy AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+# The full text of the Apache license is available in the LICENSE file at
+# the root of the repo.
+
+# The model provider's key. Agents never hold it: Agent Router adds it to every
+# call it forwards to the provider.
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: BackendSecurityPolicy
+metadata:
+  name: mock-llm-apikey
+  namespace: agent-router
+spec:
+  targetRefs:
+    - group: aigateway.envoyproxy.io
+      kind: AIServiceBackend
+      name: mock-llm
+  type: APIKey
+  apiKey:
+    secretRef:
+      name: mock-llm-apikey
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mock-llm-apikey
+  namespace: agent-router
+type: Opaque
+stringData:
+  apiKey: demo-provider-key # fake key for the mock provider

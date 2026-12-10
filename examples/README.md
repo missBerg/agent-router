@@ -39,6 +39,13 @@ Puts Agent Router behind Agent Substrate's egress gateway: each agent (a Substra
 identified by an actor JWT and gets its own daily token budget from one shared rate limit rule.
 Runs end to end on kind with a mock LLM.
 
+### [Agent Substrate: Agent Router as the Egress Gateway](./agent-substrate-egress/)
+
+Makes Agent Router Agent Substrate's only egress gateway: every connection an agent opens is
+tunneled to Agent Router with the agent's identity, and all egress policy (models, MCP tools,
+per-agent and per-atespace budgets, provider keys) lives in Agent Router. A proof of concept on a
+Substrate release candidate. Runs end to end on kind with a mock LLM and a mock MCP server.
+
 ### [Cache Control](cache/cache_control.md)
 
 Shows how to use prompt caching with Claude models to reduce costs and improve performance through provider-agnostic cache control.

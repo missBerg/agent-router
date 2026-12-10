@@ -1,0 +1,95 @@
+# Copyright Envoy AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+# The full text of the Apache license is available in the LICENSE file at
+# the root of the repo.
+
+# Stand-ins for the outside world, in their own namespace:
+#   mock-llm: the mock OpenAI-compatible provider from ../../agent-substrate/mock-llm.
+#     It rejects calls without the provider key and reports 200 tokens per call.
+#   mock-mcp: Agent Router's MCP test server (tests/internal/testmcp), with tools
+#     including "echo" and "sum".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mock-providers
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mock-llm-apikey
+  namespace: mock-providers
+type: Opaque
+stringData:
+  apiKey: demo-provider-key # must match ../agent-router/provider-key.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-llm
+  namespace: mock-providers
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mock-llm }
+  template:
+    metadata:
+      labels: { app: mock-llm }
+    spec:
+      containers:
+        - name: mock-llm
+          image: localhost:5001/agent-substrate-demo/mock-llm:dev
+          imagePullPolicy: Always
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: PROMPT_TOKENS, value: "50" }
+            - { name: COMPLETION_TOKENS, value: "150" }
+            - name: EXPECTED_API_KEY
+              valueFrom:
+                secretKeyRef: { name: mock-llm-apikey, key: apiKey }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-llm
+  namespace: mock-providers
+spec:
+  selector: { app: mock-llm }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-mcp
+  namespace: mock-providers
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mock-mcp }
+  template:
+    metadata:
+      labels: { app: mock-mcp }
+    spec:
+      containers:
+        - name: mock-mcp
+          image: localhost:5001/agent-substrate-egress/ai-gateway-testmcpserver:dev
+          imagePullPolicy: Always
+          ports:
+            - { name: mcp, containerPort: 1063 }
+          readinessProbe:
+            tcpSocket: { port: mcp }
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-mcp
+  namespace: mock-providers
+spec:
+  selector: { app: mock-mcp }
+  ports:
+    - { name: mcp, port: 1063, targetPort: mcp }

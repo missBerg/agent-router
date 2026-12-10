@@ -1,0 +1,71 @@
+# Copyright Envoy AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+# The full text of the Apache license is available in the LICENSE file at
+# the root of the repo.
+
+# Which models each agent may use. Every rule matches on headers the egress
+# gateway sets from the actor's verified tunnel certificate (../gateway/gateway.yaml):
+#   x-actor-id:       <atespace>/<name>
+#   x-actor-atespace: <atespace>
+# A model no rule gives the actor gets 404 from Agent Router.
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata:
+  name: models
+  namespace: agent-router
+spec:
+  parentRefs:
+    - name: agent-router-egress
+      namespace: ate-system
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  rules:
+    # Every actor in atespace "agents" may use demo-model.
+    - matches:
+        - headers:
+            - { type: Exact, name: x-ai-eg-model, value: demo-model }
+            - { type: Exact, name: x-actor-atespace, value: agents }
+      backendRefs:
+        - name: mock-llm
+    # Only actor agents/actor-a may use premium-model.
+    - matches:
+        - headers:
+            - { type: Exact, name: x-ai-eg-model, value: premium-model }
+            - { type: Exact, name: x-actor-id, value: agents/actor-a }
+      backendRefs:
+        - name: mock-llm
+  llmRequestCosts:
+    # What a call costs, in credits: 1 per token, 10 per token for premium-model.
+    # The budgets in budgets.yaml count credits.
+    - metadataKey: llm_credits
+      type: CEL
+      cel: "model == 'premium-model' ? total_tokens * uint(10) : total_tokens"
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata:
+  name: mock-llm
+  namespace: agent-router
+spec:
+  schema:
+    name: OpenAI
+  backendRef:
+    name: mock-llm
+    kind: Backend
+    group: gateway.envoyproxy.io
+  # The provider key is Agent Router's (provider-key.yaml), never the agent's:
+  # drop whatever the agent sent.
+  headerMutation:
+    remove:
+      - authorization
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: mock-llm
+  namespace: agent-router
+spec:
+  endpoints:
+    - fqdn:
+        hostname: mock-llm.mock-providers.svc.cluster.local
+        port: 80

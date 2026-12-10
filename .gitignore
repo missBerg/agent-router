@@ -55,3 +55,4 @@ site/.cursorrules
 /.cursor
 .worktrees/
 examples/agent-substrate/.work/
+examples/agent-substrate-egress/.work/

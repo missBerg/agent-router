@@ -1,0 +1,50 @@
+# Copyright Envoy AI Gateway Authors
+# SPDX-License-Identifier: Apache-2.0
+# The full text of the Apache license is available in the LICENSE file at
+# the root of the repo.
+
+# Daily spending limits, in the credits models.yaml prices: 500 per actor and
+# 700 per atespace. Both apply; a call over either gets 429.
+#
+# A call is checked before it runs and charged after, when its usage is known.
+# So a budget can be overshot by the call that crosses it.
+#
+# This targets the HTTPRoute Agent Router generates from AIGatewayRoute "models"
+# (same name), not the Gateway: attached to the Gateway, an actor out of credits
+# would also get 429 on its MCP calls.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: actor-budgets
+  namespace: agent-router
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: models
+  rateLimit:
+    type: Global
+    global:
+      rules:
+        # Per actor: one budget for each distinct x-actor-id.
+        - clientSelectors:
+            - headers:
+                - { name: x-actor-id, type: Distinct }
+          shared: true
+          limit: { requests: 500, unit: Day }
+          cost:
+            request: { from: Number, number: 0 }
+            response:
+              from: Metadata
+              metadata: { namespace: io.envoy.ai_gateway, key: llm_credits }
+        # Per atespace: one budget for each distinct x-actor-atespace.
+        - clientSelectors:
+            - headers:
+                - { name: x-actor-atespace, type: Distinct }
+          shared: true
+          limit: { requests: 700, unit: Day }
+          cost:
+            request: { from: Number, number: 0 }
+            response:
+              from: Metadata
+              metadata: { namespace: io.envoy.ai_gateway, key: llm_credits }
